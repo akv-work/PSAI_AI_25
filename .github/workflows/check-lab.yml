@@ -11,6 +11,22 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
+      - name: Check commit messages in PR
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          failed=0
+
+          while IFS= read -r sha; do
+            [ -z "$sha" ] && continue
+            msg="$(git log -n 1 --format=%B "$sha")"
+            if ! python scripts/check_commit_msg.py "$msg"; then
+              failed=1
+            fi
+          done < <(git rev-list --no-merges "${BASE_SHA}..${HEAD_SHA}")
+
+          exit "$failed"
+          
       - name: Checkout PR
         uses: actions/checkout@v4
         with:
