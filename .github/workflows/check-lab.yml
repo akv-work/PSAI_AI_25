@@ -1,0 +1,59 @@
+name: Check Lab Submission
+
+on:
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pypdf
+        run: pip install --no-cache-dir pypdf
+
+      - name: Collect changed files
+        id: files
+        run: |
+          git diff --name-only --diff-filter=AM origin/${{ github.base_ref }}...HEAD > changed_files.txt
+          cat changed_files.txt
+
+      - name: Check folder and file structure
+        id: struct
+        run: python scripts/check_structure.py < changed_files.txt
+
+      - name: Check PDF report structure
+        id: pdf
+        continue-on-error: true
+        run: python scripts/check_pdf_structure.py < changed_files.txt > pdf_report.txt || true
+
+      - name: Write GitHub Step Summary
+        run: |
+          {
+            echo "### Проверка сдачи ЛР"
+            echo ""
+            echo "**Структура папок и файлов:** ${{ steps.struct.outcome }}"
+            echo ""
+            echo "**Структура PDF-отчёта:**"
+            echo '```text'
+            cat pdf_report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail workflow if PDF check failed
+        run: |
+          if grep -q "не соответствует структуре отчёта" pdf_report.txt; then
+            exit 1
+          fi
